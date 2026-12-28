@@ -237,7 +237,7 @@ namespace TabularEditor.UI
 
         private void OnTabControlKeyDown(object sender, KeyEventArgs e)
         {
-            if (tabControl.SelectedTab == null) return;
+            if (!tabControl.Focused || tabControl.SelectedTab == null) return;
             var currentIndex = tabControl.SelectedIndex;
             if (e.KeyCode == Keys.Apps || (e.Shift && e.KeyCode == Keys.F10))
             {
@@ -378,7 +378,10 @@ namespace TabularEditor.UI
 
                 if (!matches)
                 {
-                    tabControl.TabPages.Clear();
+                    // Remove pages from last to first to avoid .NET 4.8 TabControl.Clear()
+                    // IndexOutOfRangeException in UpdateTabSelection with nested TabControls.
+                    while (tabControl.TabCount > 0)
+                        tabControl.TabPages.RemoveAt(tabControl.TabCount - 1);
                     foreach (var page in visiblePages)
                         tabControl.TabPages.Add(page);
                 }
