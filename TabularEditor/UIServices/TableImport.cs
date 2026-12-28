@@ -156,9 +156,10 @@ namespace TabularEditor.UIServices
         {
             throw new NotImplementedException();
         }
-        public override DataTable GetSchemaTable(string sql)
+        public override DataTable GetSchemaTable(string sql, out string errorMessage)
         {
-            throw new NotImplementedException();
+            errorMessage = "Schema retrieval is not supported for this data source provider.";
+            return null;
         }
         public override string SuggestSourceName()
         {
@@ -236,8 +237,9 @@ namespace TabularEditor.UIServices
             }
         }
 
-        public override DataTable GetSchemaTable(string sql)
+        public override DataTable GetSchemaTable(string sql, out string errorMessage)
         {
+            errorMessage = null;
             try
             {
                 using (var conn = new SC.SqlConnection(ProviderString))
@@ -248,12 +250,15 @@ namespace TabularEditor.UIServices
                     {
                         cmd.CommandTimeout = ModelDataSource.Timeout;
                     }
-                    var rdr = cmd.ExecuteReader(CommandBehavior.SchemaOnly);
-                    return rdr.GetSchemaTable();
+                    using (var rdr = cmd.ExecuteReader(CommandBehavior.SchemaOnly))
+                    {
+                        return rdr.GetSchemaTable();
+                    }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                errorMessage = ex.Message;
                 return null;
             }
         }
@@ -351,8 +356,9 @@ namespace TabularEditor.UIServices
         {
             return GetSchemaTable(tableOrView.GetSql(identifierQuoting, false, UseThreePartName));
         }
-        public override DataTable GetSchemaTable(string sql)
+        public override DataTable GetSchemaTable(string sql, out string errorMessage)
         {
+            errorMessage = null;
             try
             {
                 using (var conn = new System.Data.OleDb.OleDbConnection(ProviderString))
@@ -363,12 +369,15 @@ namespace TabularEditor.UIServices
                     {
                         cmd.CommandTimeout = ModelDataSource.Timeout;
                     }
-                    var rdr = cmd.ExecuteReader(CommandBehavior.SchemaOnly);
-                    return rdr.GetSchemaTable();
+                    using (var rdr = cmd.ExecuteReader(CommandBehavior.SchemaOnly))
+                    {
+                        return rdr.GetSchemaTable();
+                    }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                errorMessage = ex.Message;
                 return null;
             }
         }
@@ -409,9 +418,10 @@ namespace TabularEditor.UIServices
         {
             throw new NotImplementedException();
         }
-        public override DataTable GetSchemaTable(string sql)
+        public override DataTable GetSchemaTable(string sql, out string errorMessage)
         {
-            throw new NotImplementedException();
+            errorMessage = "Schema retrieval is not supported for this data source provider.";
+            return null;
         }
         public override string SuggestSourceName()
         {
@@ -450,8 +460,9 @@ namespace TabularEditor.UIServices
         {
             return GetSchemaTable(tableOrView.GetSql(identifierQuoting));
         }
-        public override DataTable GetSchemaTable(string sql)
+        public override DataTable GetSchemaTable(string sql, out string errorMessage)
         {
+            errorMessage = null;
             try
             {
                 using (var conn = new System.Data.Odbc.OdbcConnection(ProviderString))
@@ -462,12 +473,15 @@ namespace TabularEditor.UIServices
                     {
                         cmd.CommandTimeout = ModelDataSource.Timeout;
                     }
-                    var rdr = cmd.ExecuteReader(CommandBehavior.SchemaOnly);
-                    return rdr.GetSchemaTable();
+                    using (var rdr = cmd.ExecuteReader(CommandBehavior.SchemaOnly))
+                    {
+                        return rdr.GetSchemaTable();
+                    }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                errorMessage = ex.Message;
                 return null;
             }
         }
@@ -725,7 +739,8 @@ namespace TabularEditor.UIServices
         protected abstract DataTable InternalGetSampleData(SchemaNode tableOrView, RowLimitClause rowLimitClause, IdentifierQuoting identifierQuoting, out bool isError);
 
         public abstract DataTable GetSchemaTable(SchemaNode tableOrView, IdentifierQuoting identifierQuoting);
-        public abstract DataTable GetSchemaTable(string sql);
+        public DataTable GetSchemaTable(string sql) => GetSchemaTable(sql, out _);
+        public abstract DataTable GetSchemaTable(string sql, out string errorMessage);
 
         private DataTable _errorTable;
         protected DataTable ErrorTable

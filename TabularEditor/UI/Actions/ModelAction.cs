@@ -46,15 +46,28 @@ namespace TabularEditor.UI.Actions
 
     public class Separator: IBaseAction
     {
+        private readonly string _staticPath;
+        private readonly Func<UITreeSelection, Model, string> _pathProvider;
+
         public string ToolTip { get; }
         public Separator(string path = "")
         {
-            Path = path;
+            _staticPath = path;
+        }
+        public Separator(Func<UITreeSelection, Model, string> pathProvider)
+        {
+            _pathProvider = pathProvider;
         }
         public bool Enabled(object arg) { return true; }
         public void Execute(object arg) { }
         public bool HideWhenDisabled { get { return true; } }
-        public string Path { get; set; }
+        public string Path
+        {
+            get => _pathProvider != null
+                ? _pathProvider(UIController.Current?.Selection, UIController.Current?.Handler?.Model)
+                : _staticPath;
+            set { }
+        }
         public Context ValidContexts { get { return Context.Everywhere; } }
     }
 

@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -10,6 +12,82 @@ using TabularEditor.UI.Dialogs;
 
 namespace TabularEditor.UIServices
 {
+    public enum SqlAuthMode
+    {
+        WindowsIntegrated = 0,
+        SqlServerLogin = 1,
+        EntraIdInteractive = 2
+    }
+
+    public sealed class SqlConnectionSettings
+    {
+        public string Server { get; set; }
+        public string Database { get; set; }
+        public SqlAuthMode AuthMode { get; set; } = SqlAuthMode.WindowsIntegrated;
+        public string Username { get; set; }
+        public string Password { get; set; }
+        public string AccessToken { get; set; }
+        public bool Encrypt { get; set; } = true;
+        public bool TrustServerCertificate { get; set; } = true;
+
+        public string BuildConnectionString()
+        {
+            var csb = new SqlConnectionStringBuilder
+            {
+                DataSource = Server ?? string.Empty,
+                InitialCatalog = Database ?? string.Empty,
+                Encrypt = Encrypt,
+                TrustServerCertificate = TrustServerCertificate,
+                ConnectTimeout = 15
+            };
+
+            if (AuthMode == SqlAuthMode.WindowsIntegrated)
+            {
+                csb.IntegratedSecurity = true;
+            }
+            else if (AuthMode == SqlAuthMode.SqlServerLogin)
+            {
+                csb.IntegratedSecurity = false;
+                csb.UserID = Username ?? string.Empty;
+                csb.Password = Password ?? string.Empty;
+            }
+            else if (AuthMode == SqlAuthMode.EntraIdInteractive)
+            {
+                csb.IntegratedSecurity = false;
+            }
+
+            return csb.ConnectionString;
+        }
+    }
+
+    public static class SqlSchemaSessionCache
+    {
+        private static readonly ConcurrentDictionary<string, SqlConnectionSettings> Cache =
+            new ConcurrentDictionary<string, SqlConnectionSettings>(StringComparer.OrdinalIgnoreCase);
+
+        private static string MakeKey(string server, string database)
+        {
+            return (server ?? string.Empty).Trim() + "|" + (database ?? string.Empty).Trim();
+        }
+
+        public static bool TryGet(string server, string database, out SqlConnectionSettings settings)
+        {
+            return Cache.TryGetValue(MakeKey(server, database), out settings);
+        }
+
+        public static void Set(SqlConnectionSettings settings)
+        {
+            if (settings == null || string.IsNullOrWhiteSpace(settings.Server)) return;
+            Cache[MakeKey(settings.Server, settings.Database)] = settings;
+        }
+
+        public static void Remove(string server, string database)
+        {
+            Cache.TryRemove(MakeKey(server, database), out _);
+        }
+
+        public static void Clear() => Cache.Clear();
+    }
     public enum MetadataChangeType
     {
         SourceColumnAdded = 1,
@@ -29,6 +107,7 @@ namespace TabularEditor.UIServices
         public TOMWrapper.DataColumn ModelColumn;
         public MetadataChangeType ChangeType;
         public string SourceQuery;
+        public string ErrorMessage;
 
         public override string ToString()
         {
@@ -41,7 +120,9 @@ namespace TabularEditor.UIServices
                 case MetadataChangeType.SourceColumnNotFound:
                     return $"Column {ModelColumn.DaxObjectFullName} refers to source column {ModelColumn.SourceColumn} which does not seem to exist in the source query.";
                 case MetadataChangeType.SourceQueryError:
-                    return $"Unable to retrieve column metadata for table '{ModelTable.Name}'. Check partition query.";
+                    return string.IsNullOrWhiteSpace(ErrorMessage)
+                        ? $"Unable to retrieve column metadata for table '{ModelTable.Name}'. Check partition query."
+                        : $"Unable to retrieve column metadata for table '{ModelTable.Name}': {ErrorMessage}";
                 case MetadataChangeType.PartitionInconsistency:
                     return $"Source query on Partition \"{Partition.Name}\" returns metadata which differs from other partitions on table '{ModelTable.Name}'. This may cause errors during processing.";
                 default:
@@ -52,7 +133,7 @@ namespace TabularEditor.UIServices
 
     public static class TableMetadata
     {
-        class DataTypeMapping
+        public class DataTypeMapping
         {
             public readonly DataType MappedType;
             public readonly string ProviderType;
@@ -101,12 +182,13 @@ namespace TabularEditor.UIServices
             return result;
         }
 
-        private static Dictionary<string, DataTypeMapping> GetSourceSchema(Partition partition)
+        private static Dictionary<string, DataTypeMapping> GetSourceSchema(Partition partition, out string errorMessage)
         {
-            var result = new List<MetadataChange>();
+            errorMessage = null;
 
             if (!(partition.DataSource is ProviderDataSource))
             {
+                errorMessage = "Partition does not use a legacy ProviderDataSource.";
                 return null;
             }
 
@@ -117,30 +199,101 @@ namespace TabularEditor.UIServices
             {
                 query = query + " WHERE 1 = 0";
             }
-            var schemaTable = tds.GetSchemaTable(query);
+            var schemaTable = tds.GetSchemaTable(query, out errorMessage);
             if (schemaTable == null)
             {
                 return null;
             }
-            var ignoredColumns = new HashSet<string>();
+
+            return BuildSchemaFromDataTable(schemaTable, partition, out _);
+        }
+
+        private static Dictionary<string, DataTypeMapping> GetSourceSchema(Partition partition)
+        {
+            return GetSourceSchema(partition, out _);
+        }
+
+        public static Dictionary<string, DataTypeMapping> GetSchemaFromSql(
+            SqlConnectionSettings settings,
+            string sql,
+            out string errorMessage,
+            out List<string> repeatedColumns,
+            int commandTimeout = 30)
+        {
+            errorMessage = null;
+            repeatedColumns = new List<string>();
+            if (settings == null)
+            {
+                errorMessage = "SQL connection settings are missing.";
+                return null;
+            }
+            if (string.IsNullOrWhiteSpace(sql))
+            {
+                errorMessage = "SQL query is empty.";
+                return null;
+            }
+
+            try
+            {
+                using (var conn = new SqlConnection(settings.BuildConnectionString()))
+                {
+                    if (settings.AuthMode == SqlAuthMode.EntraIdInteractive && !string.IsNullOrWhiteSpace(settings.AccessToken))
+                    {
+                        conn.AccessToken = settings.AccessToken;
+                    }
+                    conn.Open();
+                    using (var cmd = new SqlCommand(sql, conn))
+                    {
+                        if (commandTimeout > 0) cmd.CommandTimeout = commandTimeout;
+                        using (var rdr = cmd.ExecuteReader(CommandBehavior.SchemaOnly))
+                        {
+                            var schemaTable = rdr.GetSchemaTable();
+                            if (schemaTable == null)
+                            {
+                                errorMessage = "SQL Server returned no schema metadata for the query.";
+                                return null;
+                            }
+                            return BuildSchemaFromDataTable(schemaTable, null, out repeatedColumns);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                errorMessage = ex.Message;
+                return null;
+            }
+        }
+
+        private static Dictionary<string, DataTypeMapping> BuildSchemaFromDataTable(
+            DataTable schemaTable,
+            Partition partition,
+            out List<string> repeatedColumns)
+        {
+            var ignoredColumns = new HashSet<string>(StringComparer.InvariantCultureIgnoreCase);
             var sourceSchema = new Dictionary<string, DataTypeMapping>(StringComparer.InvariantCultureIgnoreCase);
             foreach (DataRow row in schemaTable.Rows)
             {
-                var colName = row["ColumnName"].ToString();
+                var colName = row["ColumnName"]?.ToString();
+                if (string.IsNullOrEmpty(colName)) continue;
+
                 var dataType =
-                    schemaTable.Columns.Contains("DataTypeName") ?
-                        row["DataTypeName"].ToString() :
-                        (row["DataType"] as Type).Name;
+                    schemaTable.Columns.Contains("DataTypeName") && row["DataTypeName"] != DBNull.Value
+                        ? row["DataTypeName"].ToString()
+                        : (row["DataType"] as Type)?.Name ?? "string";
                 var mappedType = DataTypeMap(dataType);
                 if (sourceSchema.ContainsKey(colName))
                 {
                     ignoredColumns.Add(colName);
                 }
                 else
+                {
                     sourceSchema.Add(colName, new DataTypeMapping(dataType, mappedType));
+                }
             }
 
-            if(ignoredColumns.Count > 0)
+            repeatedColumns = ignoredColumns.ToList();
+            if (ignoredColumns.Count > 0 && partition != null)
             {
                 var plural = ignoredColumns.Count > 1 ? "s" : "";
                 var columns = string.Join("", ignoredColumns.Select(c => "\r\n\t" + c).ToArray());
@@ -161,40 +314,73 @@ namespace TabularEditor.UIServices
 
         public static List<MetadataChange> GetChanges(Partition partition)
         {
-
-            var result = new List<MetadataChange>();
             var table = partition.Table;
+            if (table.CheckFlag(TE_SKIPCHECK) || table.CheckFlag(TE_SKIPCHECK_TYPO)) return new List<MetadataChange>();
 
+            var sourceSchema = GetSourceSchema(partition, out var errorMessage);
+            if (sourceSchema == null)
+            {
+                return new List<MetadataChange>
+                {
+                    new MetadataChange
+                    {
+                        ModelTable = table,
+                        Partition = partition,
+                        ChangeType = MetadataChangeType.SourceQueryError,
+                        SourceQuery = partition.Query,
+                        ErrorMessage = errorMessage
+                    }
+                };
+            }
+
+            return CompareSchema(table, sourceSchema);
+        }
+
+        public static List<MetadataChange> CompareSchema(Table table, Dictionary<string, DataTypeMapping> sourceSchema)
+        {
+            var result = new List<MetadataChange>();
+            if (table == null || sourceSchema == null) return result;
             if (table.CheckFlag(TE_SKIPCHECK) || table.CheckFlag(TE_SKIPCHECK_TYPO)) return result;
 
-            var sourceSchema = GetSourceSchema(partition);
-            if(sourceSchema == null)
-            {
-                result.Add(new MetadataChange { ModelTable = table, ChangeType = MetadataChangeType.SourceQueryError, SourceQuery = partition.Query });
-                return result;
-            }
-            HashSet<Column> matchedColumns = new HashSet<Column>();
-            foreach(var kvp in sourceSchema)
+            var matchedColumns = new HashSet<Column>();
+            foreach (var kvp in sourceSchema)
             {
                 var colName = kvp.Key;
                 var typeMapping = kvp.Value;
 
-                var tCols = table.DataColumns.Where(col => col.SourceColumn.EqualsI(colName) || col.SourceColumn.EqualsI("[" + colName + "]"));
-                if (tCols.Count() == 0)
+                var tCols = table.DataColumns.Where(col =>
+                    !string.IsNullOrEmpty(col.SourceColumn) &&
+                    (col.SourceColumn.EqualsI(colName) || col.SourceColumn.EqualsI("[" + colName + "]"))).ToList();
+
+                if (tCols.Count == 0)
                 {
                     if (!table.CheckFlag(TE_IGNOREADDED))
-                        result.Add(new MetadataChange { ModelTable = table, ChangeType = MetadataChangeType.SourceColumnAdded, SourceColumn = colName, SourceType = typeMapping.MappedType, SourceProviderType = typeMapping.ProviderType });
+                        result.Add(new MetadataChange
+                        {
+                            ModelTable = table,
+                            ChangeType = MetadataChangeType.SourceColumnAdded,
+                            SourceColumn = colName,
+                            SourceType = typeMapping.MappedType,
+                            SourceProviderType = typeMapping.ProviderType
+                        });
                 }
 
-                if (!table.CheckFlag(TE_IGNORETYPES))
+                foreach (var tCol in tCols)
                 {
-                    foreach (var tCol in tCols)
+                    matchedColumns.Add(tCol);
+                    if (!table.CheckFlag(TE_IGNORETYPES) &&
+                        tCol.DataType != typeMapping.MappedType &&
+                        !tCol.CheckFlag(TE_IGNORETYPES))
                     {
-                        matchedColumns.Add(tCol);
-                        if (tCol.DataType != typeMapping.MappedType && !tCol.CheckFlag(TE_IGNORETYPES))
+                        result.Add(new MetadataChange
                         {
-                            result.Add(new MetadataChange { ModelTable = table, ChangeType = MetadataChangeType.DataTypeChange, ModelColumn = tCol, SourceColumn = colName, SourceType = typeMapping.MappedType, SourceProviderType = typeMapping.ProviderType });
-                        }
+                            ModelTable = table,
+                            ChangeType = MetadataChangeType.DataTypeChange,
+                            ModelColumn = tCol,
+                            SourceColumn = colName,
+                            SourceType = typeMapping.MappedType,
+                            SourceProviderType = typeMapping.ProviderType
+                        });
                     }
                 }
             }
@@ -204,7 +390,12 @@ namespace TabularEditor.UIServices
                 foreach (var col in table.DataColumns.Where(c => !matchedColumns.Contains(c)))
                 {
                     if (!col.CheckFlag(TE_IGNOREREMOVED))
-                        result.Add(new MetadataChange { ModelTable = table, ChangeType = MetadataChangeType.SourceColumnNotFound, ModelColumn = col });
+                        result.Add(new MetadataChange
+                        {
+                            ModelTable = table,
+                            ChangeType = MetadataChangeType.SourceColumnNotFound,
+                            ModelColumn = col
+                        });
                 }
             }
 
@@ -247,6 +438,7 @@ namespace TabularEditor.UIServices
                     result = DataType.Binary; break;
 
                 case "any.type":
+                case "any":
                 case "text.type":
                 case "text":
                 case "string":
@@ -254,6 +446,8 @@ namespace TabularEditor.UIServices
                 case "nchar":
                 case "varchar":
                 case "nvarchar":
+                case "uniqueidentifier":
+                case "xml":
                     result = DataType.String; break;
 
                 case "number.type":
@@ -295,15 +489,20 @@ namespace TabularEditor.UIServices
                     result = DataType.Int64; break;
 
                 case "datetimezone.type":
+                case "datetimezone":
                 case "datetime.type":
                 case "date.type":
                 case "time.type":
                 case "datetime":
+                case "datetime2":
+                case "datetimeoffset":
+                case "smalldatetime":
                 case "date":
                 case "time":
                     result = DataType.DateTime; break;
 
                 case "logical.type":
+                case "logical":
                 case "boolean":
                 case "bool":
                 case "bit":

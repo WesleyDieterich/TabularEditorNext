@@ -297,6 +297,9 @@
     <Compile Include="UIServices\RecentFiles.cs" />
     <Compile Include="UIServices\TableImport.cs" />
     <Compile Include="UIServices\TableMetadata.cs" />
+    <Compile Include="UIServices\MQuerySchemaParser.cs" />
+    <Compile Include="UIServices\OneLakeDeltaSchemaReader.cs" />
+    <Compile Include="UIServices\TableSchemaUpdater.cs" />
     <Compile Include="UIServices\AppPaths.cs" />
     <Compile Include="UIServices\UpdateService.cs" />
     <Compile Include="UIServices\DaxFormatter.cs" />
@@ -568,6 +571,9 @@
     <Compile Include="UI\NativeFileDialog.cs" />
     <Compile Include="UI\SaveAsDialog.cs" />
     <Compile Include="UI\Dialogs\SchemaDiffDialog.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="UI\Dialogs\UpdateTableSchemaConnectionDialog.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="UI\Dialogs\SchemaDiffDialog.Designer.cs">

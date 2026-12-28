@@ -17,13 +17,99 @@ namespace TabularEditor.UI
     public partial class SchemaDiffDialog : Form
     {
         private Font cachedItalicFont;
+        private Panel footerPanel;
+        private ModernCheckBox modernSelectAllCheckBox;
+        private ModernButton modernApplyButton;
+        private ModernButton modernCancelButton;
 
         public SchemaDiffDialog()
         {
             InitializeComponent();
             Disposed += (s, e) => cachedItalicFont?.Dispose();
             treeViewAdv1.RowHeight = Math.Max(24, (int)Math.Round(AppTheme.RowHeight * DeviceDpi / 96.0));
+            UpgradeFooterToModernButtons();
             DialogTheme.Apply(this);
+            AppTheme.ApplyDialogFooter(footerPanel);
+            if (!SystemInformation.HighContrast)
+            {
+                label1.BackColor = Color.Transparent;
+            }
+            if (modernApplyButton?.Parent != null)
+                modernApplyButton.Parent.BackColor = footerPanel.BackColor;
+            modernSelectAllCheckBox?.ApplyTheme();
+            modernApplyButton?.ApplyTheme();
+            modernCancelButton?.ApplyTheme();
+        }
+
+        private void UpgradeFooterToModernButtons()
+        {
+            // Replace legacy square designer buttons & checkbox with rounded Modern controls in a standard dialog footer
+            btnApply.Visible = false;
+            btnCancel.Visible = false;
+            chkSelectAll.Visible = false;
+            Controls.Remove(btnApply);
+            Controls.Remove(btnCancel);
+            Controls.Remove(chkSelectAll);
+
+            int pad = AppTheme.DialogPadding;
+            footerPanel = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 54,
+                Padding = new Padding(pad, 10, pad, 10)
+            };
+
+            modernSelectAllCheckBox = new ModernCheckBox
+            {
+                Text = "Select All",
+                Checked = true,
+                CheckState = CheckState.Checked,
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Location = new Point(pad, 16)
+            };
+            modernSelectAllCheckBox.CheckedChanged += chkSelectAll_CheckedChanged;
+
+            var rightButtons = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
+            };
+
+            modernApplyButton = new ModernButton("Apply", primary: true)
+            {
+                Width = 96,
+                Height = AppTheme.InputHeight,
+                Margin = new Padding(8, 0, 0, 0),
+                DialogResult = DialogResult.OK
+            };
+
+            modernCancelButton = new ModernButton("Cancel", primary: false)
+            {
+                Width = 88,
+                Height = AppTheme.InputHeight,
+                Margin = Padding.Empty,
+                DialogResult = DialogResult.Cancel
+            };
+
+            // FlowDirection.RightToLeft places first-added control on the far right (Apply on right, Cancel to its left)
+            rightButtons.Controls.Add(modernApplyButton);
+            rightButtons.Controls.Add(modernCancelButton);
+
+            footerPanel.Controls.Add(modernSelectAllCheckBox);
+            footerPanel.Controls.Add(rightButtons);
+            Controls.Add(footerPanel);
+
+            // Adjust treeViewAdv1 height so it sits cleanly above the footer
+            treeViewAdv1.Height = ClientSize.Height - treeViewAdv1.Top - footerPanel.Height - 10;
+
+            AcceptButton = modernApplyButton;
+            CancelButton = modernCancelButton;
         }
 
         MetadataChangeModel Model;
@@ -34,23 +120,38 @@ namespace TabularEditor.UI
 
             dialog.Model = new MetadataChangeModel(metadataChanges);
 
-            var res = dialog.ShowDialog();
+            var res = dialog.ShowDialog(FormMain.Singleton);
             if(res == DialogResult.OK)
             {
                 var acceptedChanged = dialog.Model.TableChanges.Values.SelectMany(v => v).Where(c => c.ChangeInclude == CheckState.Checked).ToList();
-                foreach(var change in acceptedChanged)
+                if (acceptedChanged.Count == 0) return res;
+
+                var handler = acceptedChanged.First().MetadataChange?.ModelTable?.Handler ?? UIController.Current?.Handler;
+                handler?.BeginUpdate("Update Table Schema");
+                try
                 {
-                    switch(change.ChangeType)
+                    foreach (var change in acceptedChanged)
                     {
-                        case ChangeType.RemoveColumn:
-                            change.MetadataChange.ModelColumn.Delete(); break;
-                        case ChangeType.AddColumn:
-                            change.MetadataChange.ModelTable.AddDataColumn(change.SourceColumn, change.SourceColumn, null, change.MetadataChange.SourceType); break;
-                        case ChangeType.EditDataType:
-                            change.MetadataChange.ModelColumn.DataType = change.MetadataChange.SourceType;
-                            change.MetadataChange.ModelColumn.SourceProviderType = change.MetadataChange.SourceProviderType;
-                            break;
+                        switch (change.ChangeType)
+                        {
+                            case ChangeType.RemoveColumn:
+                                change.MetadataChange.ModelColumn.Delete(); break;
+                            case ChangeType.AddColumn:
+                                var addedCol = change.MetadataChange.ModelTable.AddDataColumn(change.SourceColumn, change.SourceColumn, null, change.MetadataChange.SourceType);
+                                if (!string.IsNullOrEmpty(change.MetadataChange.SourceProviderType))
+                                    addedCol.SourceProviderType = change.MetadataChange.SourceProviderType;
+                                break;
+                            case ChangeType.EditDataType:
+                                change.MetadataChange.ModelColumn.DataType = change.MetadataChange.SourceType;
+                                if (!string.IsNullOrEmpty(change.MetadataChange.SourceProviderType))
+                                    change.MetadataChange.ModelColumn.SourceProviderType = change.MetadataChange.SourceProviderType;
+                                break;
+                        }
                     }
+                }
+                finally
+                {
+                    handler?.EndUpdate();
                 }
             }
             return res;
@@ -114,13 +215,16 @@ namespace TabularEditor.UI
             }
 
             suspendSelectAll = true;
-            var state = Model.TableChanges.Keys.First().ChangeInclude;
-            if (Model.TableChanges.Keys.All(k => k.ChangeInclude == state))
+            if (Model.TableChanges.Keys.Count > 0 && modernSelectAllCheckBox != null)
             {
-                chkSelectAll.CheckState = state;
+                var state = Model.TableChanges.Keys.First().ChangeInclude;
+                if (Model.TableChanges.Keys.All(k => k.ChangeInclude == state))
+                {
+                    modernSelectAllCheckBox.CheckState = state;
+                }
+                else
+                    modernSelectAllCheckBox.CheckState = CheckState.Indeterminate;
             }
-            else
-                chkSelectAll.CheckState = CheckState.Indeterminate;
             suspendSelectAll = false;
         }
 
@@ -128,9 +232,12 @@ namespace TabularEditor.UI
 
         private void treeViewAdv1_RowDraw(object sender, TreeViewRowDrawEventArgs e)
         {
-            if((e.Node.Tag as Change).ChangeType == ChangeType.Table)
+            if((e.Node.Tag as Change)?.ChangeType == ChangeType.Table)
             {
-                e.Graphics.FillRectangle(Brushes.Azure, e.RowRect);
+                using (var brush = new SolidBrush(AppTheme.SubtleBackColor))
+                {
+                    e.Graphics.FillRectangle(brush, e.RowRect);
+                }
             }
         }
 
@@ -163,13 +270,13 @@ namespace TabularEditor.UI
 
         private void chkSelectAll_CheckedChanged(object sender, EventArgs e)
         {
-            if (suspendSelectAll) return;
+            if (suspendSelectAll || modernSelectAllCheckBox == null) return;
             foreach (var table in Model.TableChanges.Keys)
             {
-                table.ChangeInclude = chkSelectAll.CheckState;
+                table.ChangeInclude = modernSelectAllCheckBox.CheckState;
                 foreach(var column in Model.TableChanges[table])
                 {
-                    column.ChangeInclude = chkSelectAll.CheckState;
+                    column.ChangeInclude = modernSelectAllCheckBox.CheckState;
                 }
             }
             treeViewAdv1.Invalidate();
@@ -331,8 +438,17 @@ namespace TabularEditor.UI
             {
                 IsTableError = true;
                 _changeInclude = CheckState.Unchecked;
-                ObjectName += tableError.ChangeType == MetadataChangeType.SourceQueryError ? " (Unable to validate source query)"
-                    : " (Metadata for partition \"" + tableError.Partition.Name + "\" differs from other partitions on the table)";
+                if (tableError.ChangeType == MetadataChangeType.SourceQueryError)
+                {
+                    var detail = string.IsNullOrWhiteSpace(tableError.ErrorMessage)
+                        ? "Unable to validate source query"
+                        : tableError.ErrorMessage;
+                    ObjectName += $" ({detail})";
+                }
+                else
+                {
+                    ObjectName += " (Metadata for partition \"" + tableError.Partition.Name + "\" differs from other partitions on the table)";
+                }
                 IsLeaf = true;
             }
             else

@@ -262,6 +262,11 @@ namespace TabularEditor.UI
                     StyleButton(btn, primary: btn == acceptButton);
                     continue;
                 }
+                if (child is ModernCheckBox mcb2)
+                {
+                    mcb2.ApplyTheme();
+                    continue;
+                }
                 if (child is CheckBox cb)
                 {
                     AppTheme.ApplyCheckBoxTheme(cb);

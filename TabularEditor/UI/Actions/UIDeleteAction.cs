@@ -51,7 +51,7 @@ namespace TabularEditor.UI
                 }
                 else
                 {
-                    if (MessageBox.Show(string.Format("Are you sure you want to delete {0}?", Selected.Name),
+                    if (AppMessageBox.Show(string.Format("Are you sure you want to delete {0}?", Selected.Name),
                         "Confirm deletion", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.Cancel) return;
 
                     Handler.BeginUpdate("delete " + Selected.Name);

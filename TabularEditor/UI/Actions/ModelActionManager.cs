@@ -113,6 +113,19 @@ namespace TabularEditor.UI.Actions
                     true, refreshContexts));
             }
 
+            // Update Table Schema (at the bottom of Refresh Data, separated by a divider):
+            Add(new Separator((s, m) => RefreshMenuLabel(s, m)));
+            Add(new Action(
+                (s, m) => Governance.AllowCreate(typeof(DataColumn)) && s.Tables.Any(TableSchemaUpdater.CanUpdateTableSchema),
+                (s, m) => TableSchemaUpdater.UpdateTables(s.Tables),
+                (s, m) => RefreshMenuLabel(s, m) + @"\Update Table Schema...",
+                true, Context.Table));
+            Add(new Action(
+                (s, m) => Governance.AllowCreate(typeof(DataColumn)) && s.DirectCount == 1 && TableSchemaUpdater.CanUpdatePartitionSchema(s.Partition),
+                (s, m) => TableSchemaUpdater.UpdatePartition(s.Partition),
+                (s, m) => RefreshMenuLabel(s, m) + @"\Update Table Schema...",
+                true, Context.Partition));
+
             // -----------------------------------------------------------------
             // 2. Create & Import
             // -----------------------------------------------------------------
@@ -241,9 +254,7 @@ namespace TabularEditor.UI.Actions
             Add(new Action((s, m) => true, ImportTmdl, (s, m) => @"Import && Schema\Import TMDL...", true, Context.Model | Context.Functions));
             Add(new Action((s, m) => Governance.AllowCreate(typeof(DataColumn)) && s.DirectCount == 1 && s.Table.Partitions.Count > 0 && s.Table.Partitions[0].DataSource is ProviderDataSource, (s, m) => ImportTablesWizard.ShowWizard(s.Table), (s, m) => @"Import && Schema\Select Columns...", true, Context.Table));
             Add(new Action((s, m) => Governance.AllowCreate(typeof(DataColumn)) && m.DataSources.Any(ds => ds.Type == DataSourceType.Provider), (s, m) => ScriptHelper.SchemaCheck(m), (s, m) => @"Import && Schema\Refresh Metadata...", true, Context.Model | Context.Tables));
-            Add(new Action((s, m) => Governance.AllowCreate(typeof(DataColumn)) && s.DirectCount == 1 && m.DataSources.Any(ds => ds.Type == DataSourceType.Provider) && s.Table.Partitions.Count > 0 && s.Table.Partitions[0].DataSource is ProviderDataSource, (s, m) => ScriptHelper.SchemaCheck(s.Table), (s, m) => @"Import && Schema\Refresh Metadata...", true, Context.Table));
             Add(new Action((s, m) => Governance.AllowCreate(typeof(DataColumn)) && s.DirectCount == 1 && m.DataSources.Any(ds => ds.Type == DataSourceType.Provider) && s.DataSource is ProviderDataSource, (s, m) => ScriptHelper.SchemaCheck(s.DataSource as ProviderDataSource), (s, m) => @"Import && Schema\Refresh Metadata...", true, Context.DataSource));
-            Add(new Action((s, m) => Governance.AllowCreate(typeof(DataColumn)) && s.DirectCount == 1 && m.DataSources.Any(ds => ds.Type == DataSourceType.Provider) && s.Partition.DataSource is ProviderDataSource, (s, m) => ScriptHelper.SchemaCheck(s.Partition), (s, m) => @"Import && Schema\Refresh Metadata...", true, Context.Partition));
             Add(new Action((s, m) => Governance.AllowCreate(typeof(Partition)) && s.DirectCount == 1 && s.Table.EnableRefreshPolicy, (s, m) => s.Table.ApplyRefreshPolicy(), (s, m) => @"Import && Schema\Apply Refresh Policy", true, Context.Table));
 
             // Translations import/export:
@@ -372,12 +383,12 @@ namespace TabularEditor.UI.Actions
                     }
                     else if (!string.IsNullOrEmpty(blockedWarning))
                     {
-                        var mr = MessageBox.Show(blockedWarning + "\n\nProceed with deletion?", "Confirm deletion", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
+                        var mr = AppMessageBox.Show(blockedWarning + "\n\nProceed with deletion?", "Confirm deletion", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
                         if (mr == DialogResult.Cancel) return;
                     }
                     else if (s.Count > 1)
                     {
-                        var mr = MessageBox.Show("Are you sure you want to delete the selected objects?", s.Summary(), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
+                        var mr = AppMessageBox.Show("Are you sure you want to delete the selected objects?", s.Summary(), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
                         if (mr == DialogResult.Cancel) return;
                     }
 

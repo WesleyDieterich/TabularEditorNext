@@ -132,6 +132,150 @@ namespace TabularEditor.UI
         }
     }
 
+    internal sealed class ModernCheckBox : CheckBox
+    {
+        private bool hovered;
+
+        public ModernCheckBox()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Cursor = Cursors.Hand;
+            AutoSize = true;
+        }
+
+        public void ApplyTheme() => Invalidate();
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hovered = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hovered = false; Invalidate(); }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            var scale = DeviceDpi / 96.0;
+            int boxSize = Math.Max(15, (int)Math.Round(16 * scale));
+            int gap = Math.Max(6, (int)Math.Round(8 * scale));
+            var textSize = string.IsNullOrEmpty(Text)
+                ? Size.Empty
+                : TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            return new Size(boxSize + gap + textSize.Width + 4, Math.Max(boxSize + 4, textSize.Height + 4));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (SystemInformation.HighContrast)
+            {
+                base.OnPaint(e);
+                return;
+            }
+
+            var g = e.Graphics;
+            var parentBg = Parent != null && Parent.BackColor != Color.Transparent
+                ? Parent.BackColor
+                : (FindForm()?.BackColor ?? AppTheme.ElevatedBackColor);
+            g.Clear(parentBg);
+
+            var scale = DeviceDpi / 96.0;
+            int boxSize = Math.Max(15, (int)Math.Round(16 * scale));
+            int radius = Math.Max(3, (int)Math.Round(AppTheme.CornerRadiusSmall * scale));
+            int boxY = (Height - boxSize) / 2;
+            var boxRect = new Rectangle(1, boxY, boxSize - 1, boxSize - 1);
+
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = CreateRoundedRectPath(boxRect, radius))
+            {
+                bool isFilled = CheckState == CheckState.Checked || CheckState == CheckState.Indeterminate;
+                Color fillColor;
+                Color borderColor;
+
+                if (!Enabled)
+                {
+                    fillColor = AppTheme.SubtleBackColor;
+                    borderColor = AppTheme.DividerColor;
+                }
+                else if (isFilled)
+                {
+                    fillColor = hovered ? AppTheme.PrimaryButtonHoverBackColor : AppTheme.PrimaryButtonBackColor;
+                    borderColor = fillColor;
+                }
+                else
+                {
+                    fillColor = AppTheme.InputBackColor;
+                    borderColor = hovered ? AppTheme.FocusBorderColor : AppTheme.ControlBorderColor;
+                }
+
+                using (var brush = new SolidBrush(fillColor))
+                    g.FillPath(brush, path);
+                using (var pen = new Pen(borderColor, 1.2f))
+                    g.DrawPath(pen, path);
+            }
+
+            // Draw crisp white checkmark or indeterminate dash
+            if (CheckState == CheckState.Checked)
+            {
+                var checkColor = Enabled ? AppTheme.PrimaryButtonForeColor : AppTheme.TextDisabledColor;
+                using (var pen = new Pen(checkColor, Math.Max(1.6f, (float)(1.8 * scale)))
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round,
+                    LineJoin = LineJoin.Round
+                })
+                {
+                    float x = boxRect.X;
+                    float y = boxRect.Y;
+                    float s = boxRect.Width;
+                    g.DrawLines(pen, new[]
+                    {
+                        new PointF(x + s * 0.22f, y + s * 0.52f),
+                        new PointF(x + s * 0.42f, y + s * 0.72f),
+                        new PointF(x + s * 0.78f, y + s * 0.28f)
+                    });
+                }
+            }
+            else if (CheckState == CheckState.Indeterminate)
+            {
+                var dashColor = Enabled ? AppTheme.PrimaryButtonForeColor : AppTheme.TextDisabledColor;
+                using (var pen = new Pen(dashColor, Math.Max(1.8f, (float)(2.0 * scale)))
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round
+                })
+                {
+                    float yMid = boxRect.Y + boxRect.Height / 2f;
+                    g.DrawLine(pen, boxRect.X + boxRect.Width * 0.24f, yMid, boxRect.X + boxRect.Width * 0.76f, yMid);
+                }
+            }
+
+            // Draw label text
+            int gap = Math.Max(6, (int)Math.Round(8 * scale));
+            var textRect = new Rectangle(boxSize + gap, 0, Math.Max(0, Width - boxSize - gap), Height);
+            var textColor = Enabled ? AppTheme.TextPrimaryColor : AppTheme.TextDisabledColor;
+            TextRenderer.DrawText(g, Text, Font, textRect, textColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+
+            if (Focused && ShowFocusCues)
+            {
+                var focusRect = new Rectangle(0, 0, Width - 1, Height - 1);
+                ControlPaint.DrawFocusRectangle(g, focusRect);
+            }
+        }
+
+        private static GraphicsPath CreateRoundedRectPath(Rectangle bounds, int radius)
+        {
+            int d = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+            var path = new GraphicsPath();
+            if (d <= 0)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+    }
+
     internal sealed class ModernButton : Control, IButtonControl
     {
         private readonly bool primary;
