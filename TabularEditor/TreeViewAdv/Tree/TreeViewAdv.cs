@@ -468,17 +468,38 @@ namespace Aga.Controls.Tree
 			base.OnSizeChanged(e);
 		}
 
+		protected override void OnLayout(LayoutEventArgs levent)
+		{
+			base.OnLayout(levent);
+			ArrangeControls();
+		}
+
+		protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+		{
+			base.ScaleControl(factor, specified);
+			ArrangeControls();
+		}
+
+		protected override void OnDpiChangedAfterParent(EventArgs e)
+		{
+			base.OnDpiChangedAfterParent(e);
+			ArrangeControls();
+			SafeUpdateScrollBars();
+		}
+
 		private void ArrangeControls()
 		{
-			int hBarSize = _hScrollBar.Height;
-			int vBarSize = _vScrollBar.Width;
+			if (_hScrollBar == null || _vScrollBar == null) return;
+			var scale = DeviceDpi > 0 ? DeviceDpi / 96.0 : 1.0;
+			int hBarSize = Math.Max(12, (int)Math.Round(17 * scale));
+			int vBarSize = Math.Max(12, (int)Math.Round(17 * scale));
 			Rectangle clientRect = ClientRectangle;
 
 			_hScrollBar.SetBounds(clientRect.X, clientRect.Bottom - hBarSize,
-				clientRect.Width - vBarSize, hBarSize);
+				Math.Max(0, clientRect.Width - vBarSize), hBarSize);
 
 			_vScrollBar.SetBounds(clientRect.Right - vBarSize, clientRect.Y,
-				vBarSize, clientRect.Height - hBarSize);
+				vBarSize, Math.Max(0, clientRect.Height - hBarSize));
 		}
 
 		private void SafeUpdateScrollBars()
@@ -491,6 +512,7 @@ namespace Aga.Controls.Tree
 
 		private void UpdateScrollBars()
 		{
+			ArrangeControls();
 			UpdateVScrollBar();
 			UpdateHScrollBar();
 			UpdateVScrollBar();
