@@ -43,6 +43,11 @@ namespace TabularEditor.UI.Dialogs
             if (tabControl1 is ThemedTabControl themedTabs)
                 themedTabs.UseSubTabStyle();
 
+            // Ensure dialog is wide enough to fit all preference tabs without horizontal scrolling
+            var minDialogWidth = (int)Math.Round(590 * DeviceDpi / 96.0);
+            if (ClientSize.Width < minDialogWidth)
+                ClientSize = new System.Drawing.Size(minDialogWidth, ClientSize.Height);
+
             // Replace legacy Win32 footer buttons with a standardized full-width dialog footer bar
             btnOK.Visible = false;
             btnOK.TabStop = false;
@@ -125,7 +130,7 @@ namespace TabularEditor.UI.Dialogs
         {
             if (SystemInformation.HighContrast)
                 return group.Parent?.BackColor ?? group.BackColor;
-            return AppTheme.ElevatedBackColor;
+            return AppTheme.SurfaceBackColor;
         }
 
         private void CmbIndentModeCM_SelectionChangeCommitted(object sender, EventArgs e)
@@ -193,8 +198,9 @@ namespace TabularEditor.UI.Dialogs
                 foreach (TabPage page in tabControl1.TabPages)
                 {
                     page.UseVisualStyleBackColor = false;
-                    page.BackColor = AppTheme.ElevatedBackColor;
+                    page.BackColor = AppTheme.SurfaceBackColor;
                     page.ForeColor = AppTheme.TextPrimaryColor;
+                    SyncControlBackgrounds(page, AppTheme.SurfaceBackColor);
                 }
                 tabControl1.Invalidate();
                 lblCurrentVersion.ForeColor = AppTheme.TextSecondaryColor;
@@ -206,6 +212,17 @@ namespace TabularEditor.UI.Dialogs
             if (showCm) LoadSettingsCM();
 
             return ShowDialog();
+        }
+
+        private static void SyncControlBackgrounds(Control parent, System.Drawing.Color bg)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (child is CheckBox || child is RadioButton || child is Label || child is GroupBox || child is Panel)
+                    child.BackColor = bg;
+                if (child.HasChildren)
+                    SyncControlBackgrounds(child, bg);
+            }
         }
 
         private void PreferencesForm_Load(object sender, EventArgs e)

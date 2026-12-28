@@ -278,7 +278,7 @@ namespace TabularEditor.UI.ObjectCompare
             ed.UsePopup(false);
             ed.Margins[0].Type = MarginType.RightText;
             ed.Margins[0].Mask = 0;
-            ed.Margins[0].Width = 38;
+            ed.Margins[0].Width = 28;
             ed.Margins[1].Width = 0;
             ed.Margins[2].Width = 0;
             ed.Margins[3].Width = 0;
@@ -1218,7 +1218,7 @@ namespace TabularEditor.UI.ObjectCompare
             }
 
             var marginSample = new string('9', Math.Max(2, maxNum.ToString().Length));
-            var marginW = Math.Max(34, edSource.TextWidth(Style.LineNumber, marginSample) + 14);
+            var marginW = Math.Max(26, edSource.TextWidth(Style.LineNumber, marginSample) + 8);
 
             PopulateDiffEditor(edSource, sbLeft.ToString(), linesToShow, isLeft: true, marginW);
             PopulateDiffEditor(edTarget, sbRight.ToString(), linesToShow, isLeft: false, marginW);

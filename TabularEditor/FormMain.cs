@@ -71,6 +71,9 @@ namespace TabularEditor
         private ToolStripButton btnCancelModelLoad;
         private System.Action cancelModelLoadAction;
         private readonly HashSet<TabPage> pendingModelResetTabs = new HashSet<TabPage>();
+        private Font workspaceFont;
+        private Font paneTitleFont;
+        private Font codeFont;
         private bool showPropertiesPane;
         private FormWindowState lastVisibleWindowState = FormWindowState.Maximized;
 
@@ -1111,57 +1114,43 @@ Selected.Hierarchies.ForEach(item => item.TranslatedDisplayFolders.SetAll(item.D
 
         private void StyleWorkspace()
         {
-            var workspaceFont = CreateWorkspaceFont("Segoe UI Variable Text", "Segoe UI", 9.25f);
-            var paneTitleFont = new Font(workspaceFont, FontStyle.Bold);
-            var codeFont = CreateWorkspaceFont("Cascadia Code", "Consolas", 9.5f);
-            Font = workspaceFont;
-            tvModel.Font = workspaceFont;
-            txtExpression.Font = codeFont;
-            txtAdvanced.Font = codeFont;
+            workspaceFont = CreateWorkspaceFont("Segoe UI Variable Text", "Segoe UI", 9.25f);
+            paneTitleFont = new Font(workspaceFont, FontStyle.Bold);
+            codeFont = CreateWorkspaceFont("Cascadia Code", "Consolas", 9.5f);
             ArrangeWorkspaceToolbars();
 
             var renderer = AppTheme.LightWorkspaceRenderer;
             foreach (var strip in new ToolStrip[] { menuStrip1, toolStrip2, toolModelSearch, toolStrip3, toolStrip4, toolPropertiesPane, statusStrip1 })
-            {
                 strip.Renderer = renderer;
-                strip.Font = workspaceFont;
-            }
 
-            var scale = DeviceDpi / 96.0;
             menuStrip1.Padding = new Padding(8, 3, 8, 3);
             statusStrip1.Padding = new Padding(10, 3, 10, 3);
             foreach (var label in statusStrip1.Items.OfType<ToolStripStatusLabel>())
                 label.BorderSides = ToolStripStatusLabelBorderSides.None;
 
             lblModelPane.Text = "Model Explorer";
-            lblModelPane.Font = paneTitleFont;
-            lblModelPane.Height = (int)Math.Round(AppTheme.TopTabBarHeight * scale);
             lblModelPane.Padding = new Padding(12, 0, 8, 0);
             lblModelPane.Paint += PaintBottomDivider;
 
             toolPropertiesPane.AutoSize = false;
-            toolPropertiesPane.Height = (int)Math.Round(AppTheme.TopTabBarHeight * scale);
             toolPropertiesPane.Padding = new Padding(10, 3, 10, 3);
             tabCodeEditors.HandleCreated += (sender, args) => SyncPaneHeaderHeights();
             tabCodeEditors.Layout += (sender, args) => SyncPaneHeaderHeights();
 
-            lblPropertiesPane.Font = paneTitleFont;
-            lblPropertyObject.Font = paneTitleFont;
-            lblPropertyObject.Height = (int)Math.Round(30 * scale);
             lblPropertyObject.Padding = new Padding(12, 7, 12, 1);
-            lblPropertyContext.Height = (int)Math.Round(24 * scale);
             lblPropertyContext.Padding = new Padding(12, 0, 12, 6);
             lblPropertyContext.Paint += PaintBottomDivider;
 
+            ApplyWorkspaceDpiFontsAndMetrics();
+
             Disposed += (sender, args) =>
             {
-                paneTitleFont.Dispose();
-                codeFont.Dispose();
-                workspaceFont.Dispose();
+                paneTitleFont?.Dispose();
+                codeFont?.Dispose();
+                workspaceFont?.Dispose();
             };
 
             tvModel.BorderStyle = BorderStyle.None;
-            tvModel.RowHeight = Math.Max(tvModel.RowHeight, (int)Math.Round(AppTheme.RowHeight * scale));
             lblModelPane.BackColor = AppTheme.SubtleBackColor;
             StyleSplitter(splitContainer1);
             StyleSplitter(splitContainer2);
@@ -1170,6 +1159,56 @@ Selected.Hierarchies.ForEach(item => item.TranslatedDisplayFolders.SetAll(item.D
             EditorWordWrap.Attach(txtExpression);
             EditorWordWrap.Attach(txtAdvanced);
             EditorColorPicker.Attach(txtExpression);
+        }
+
+        private void ApplyWorkspaceDpiFontsAndMetrics()
+        {
+            if (workspaceFont == null || paneTitleFont == null || codeFont == null) return;
+
+            // .NET Framework 4.8 ToolStrip double-scales Point fonts on WM_DPICHANGED;
+            // re-applying clean Point fonts ensures uniform typography across all panes and toolbars.
+            Font = workspaceFont;
+            tvModel.Font = workspaceFont;
+            txtExpression.Font = codeFont;
+            txtAdvanced.Font = codeFont;
+            if (powerBiBrowser != null) powerBiBrowser.Font = workspaceFont;
+
+            foreach (var strip in new ToolStrip[] { menuStrip1, toolStrip2, toolModelSearch, toolStrip3, toolStrip4, toolPropertiesPane, statusStrip1 })
+            {
+                strip.Font = workspaceFont;
+                foreach (ToolStripItem item in strip.Items)
+                {
+                    if (item == lblPropertiesPane)
+                        item.Font = paneTitleFont;
+                    else
+                        item.Font = workspaceFont;
+                }
+            }
+
+            var scale = DeviceDpi / 96.0;
+            lblModelPane.Font = paneTitleFont;
+            lblModelPane.Height = (int)Math.Round(AppTheme.TopTabBarHeight * scale);
+            toolPropertiesPane.Height = (int)Math.Round(AppTheme.TopTabBarHeight * scale);
+            lblPropertiesPane.Font = paneTitleFont;
+            lblPropertyObject.Font = paneTitleFont;
+            lblPropertyObject.Height = (int)Math.Round(30 * scale);
+            lblPropertyContext.Font = workspaceFont;
+            lblPropertyContext.Height = (int)Math.Round(24 * scale);
+            tvModel.RowHeight = Math.Max(22, (int)Math.Round(AppTheme.RowHeight * scale));
+            SyncPaneHeaderHeights();
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            BeginInvoke(new System.Action(() =>
+            {
+                if (IsDisposed || Disposing) return;
+                ApplyWorkspaceDpiFontsAndMetrics();
+                ApplyModernIcons();
+                PerformLayout();
+                Invalidate(true);
+            }));
         }
 
         private void SyncPaneHeaderHeights()

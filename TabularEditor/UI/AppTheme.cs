@@ -28,9 +28,9 @@ namespace TabularEditor.UI
         internal const int DialogPadding = 20;
         internal const int DialogSectionSpacing = 16;
         internal const int InputHeight = 30;
-        internal const int ToolbarHeight = 34;
+        internal const int ToolbarHeight = 36;
         internal const int TopTabBarHeight = 34;
-        internal const int SubTabBarHeight = 30;
+        internal const int SubTabBarHeight = 36;
         internal const int RowHeight = 26;
 
         // Dark Theme Palette (Exact design-system-spec.md HEX values)
@@ -1037,14 +1037,19 @@ namespace TabularEditor.UI
     {
         private const int WM_NCHITTEST = 0x0084;
         private const int TCM_ADJUSTRECT = 0x1328;
+        private const int TCM_SETPADDING = 0x132B;
         private const int HTTRANSPARENT = -1;
         private const int HTCLIENT = 1;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct RECT { public int Left, Top, Right, Bottom; }
 
         private bool drawDarkBackground;
         private bool editorTabStyle;
+        private int lastAppliedDpi;
         private bool focusFromKeyboard;
         private TabPage dragTab;
         private Point dragStart;
@@ -1081,9 +1086,7 @@ namespace TabularEditor.UI
         internal void UseEditorTabStyle()
         {
             editorTabStyle = true;
-            var scale = DeviceDpi / 96.0;
-            ItemSize = new Size(0, (int)Math.Round(AppTheme.TopTabBarHeight * scale));
-            Padding = new Point((int)Math.Round(14 * scale), (int)Math.Round(5 * scale));
+            ApplyTabMetrics();
             DrawDarkBackground = drawDarkBackground;
         }
 
@@ -1091,10 +1094,53 @@ namespace TabularEditor.UI
         {
             editorTabStyle = true;
             AllowTabReordering = false;
-            var scale = DeviceDpi / 96.0;
-            ItemSize = new Size(0, (int)Math.Round(AppTheme.SubTabBarHeight * scale));
-            Padding = new Point((int)Math.Round(12 * scale), (int)Math.Round(4 * scale));
+            ApplyTabMetrics();
             DrawDarkBackground = drawDarkBackground;
+        }
+
+        private void ApplyTabMetrics()
+        {
+            if (!editorTabStyle || IsDisposed || Disposing) return;
+            var dpi = DeviceDpi;
+            if (dpi <= 0) dpi = 96;
+            if (lastAppliedDpi == dpi) return;
+            lastAppliedDpi = dpi;
+
+            var scale = dpi / 96.0;
+            var padX = (int)Math.Round(14 * scale);
+            var padY = (int)Math.Round(5 * scale);
+            var targetItemSize = new Size(0, (int)Math.Round(AppTheme.TopTabBarHeight * scale));
+            var targetPadding = new Point(padX, padY);
+
+            if (ItemSize != targetItemSize)
+                ItemSize = targetItemSize;
+
+            if (!IsHandleCreated)
+            {
+                if (Padding != targetPadding)
+                    Padding = targetPadding;
+            }
+            else
+            {
+                // Avoid TabControl.set_Padding after handle creation: it calls RecreateHandleCore()
+                // which throws NullReferenceException on nested TabControls in .NET Framework 4.8.
+                SendMessage(Handle, TCM_SETPADDING, IntPtr.Zero, (IntPtr)((padY << 16) | (padX & 0xFFFF)));
+                PerformLayout();
+                Invalidate();
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyTabMetrics();
+            EnsureUpDownThemed();
+        }
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            ApplyTabMetrics();
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]

@@ -24,7 +24,18 @@ namespace TabularEditor.UI.ModelOverview
         private readonly CheckBox chkScanMyWorkspace = new CheckBox { Text = "Scan My Workspace", AutoSize = true, Checked = false, Enabled = false };
         private readonly ModernButton cancelButton = new ModernButton("Cancel", primary: false) { Visible = false, IconKind = IconKind.Cancel };
         private readonly Label summaryLabel = new Label { AutoSize = true, TextAlign = ContentAlignment.MiddleRight };
-        private readonly Label statusBanner = new Label { Dock = DockStyle.Bottom, AutoSize = true, Visible = false, Padding = new Padding(12, 5, 12, 5) };
+        private readonly Label statusBanner = new Label
+        {
+            Dock = DockStyle.Bottom,
+            AutoSize = false,
+            Height = 28,
+            AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
+            Visible = false,
+            Padding = new Padding(12, 0, 12, 0)
+        };
+        private readonly ToolTip warningToolTip = new ToolTip { AutoPopDelay = 15000, InitialDelay = 250, ReshowDelay = 100 };
 
         private readonly Label emptyStateLabel = new Label
         {
@@ -80,9 +91,13 @@ namespace TabularEditor.UI.ModelOverview
         private readonly Label lblUsageWarning = new Label
         {
             Dock = DockStyle.Top,
-            AutoSize = true,
+            AutoSize = false,
+            Height = 28,
+            AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
             Visible = false,
-            Padding = new Padding(10, 6, 10, 6)
+            Padding = new Padding(10, 0, 10, 0)
         };
         private readonly Panel usageFilterBar = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(0, 4, 0, 4) };
         private readonly Label lblStatusFilter = new Label { Text = "Usage:", AutoSize = true };
@@ -122,10 +137,10 @@ namespace TabularEditor.UI.ModelOverview
             Panel1MinSize = 80,
             Panel2MinSize = 70
         };
-        private readonly Label lblDetailsReportsHeader = new Label { Text = "Reports & Pages", Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(0, 4, 0, 2) };
+        private readonly Label lblDetailsReportsHeader = new Label { Text = "Reports & Pages", Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(0, 4, 0, 2), UseMnemonic = false };
         private readonly DataGridView detailsLocationsGrid = CreateReadOnlyGrid();
         private readonly Label lblDetailsNoLocations = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false, Text = "Not directly referenced by any report visual or filter." };
-        private readonly Label lblDetailsReasonsHeader = new Label { Text = "Internal References (DAX & Relationships)", Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(0, 4, 0, 2) };
+        private readonly Label lblDetailsReasonsHeader = new Label { Text = "Internal References (DAX & Relationships)", Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(0, 4, 0, 2), UseMnemonic = false };
         private readonly DataGridView detailsReasonsGrid = CreateReadOnlyGrid();
         private readonly Label lblDetailsNoReasons = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false, Text = "No internal DAX or relationship references." };
         private bool usageSplitInitialized;
@@ -353,6 +368,7 @@ namespace TabularEditor.UI.ModelOverview
                 detailsLocationsHeaderFont?.Dispose();
                 detailsReasonsHeaderFont?.Dispose();
                 detailsTitleFont?.Dispose();
+                warningToolTip?.Dispose();
                 statusBadgeFont?.Dispose();
             };
 
@@ -511,6 +527,7 @@ namespace TabularEditor.UI.ModelOverview
             AppTheme.ApplyCheckBoxTheme(chkScanMyWorkspace);
             statusBanner.BackColor = AppTheme.WarningBackColor;
             statusBanner.ForeColor = AppTheme.WarningTextColor;
+            AppTheme.ApplyToolTip(warningToolTip);
 
             var cardBg = AppTheme.SubtleBackColor;
             var valFg = AppTheme.TextPrimaryColor;
@@ -1236,15 +1253,20 @@ namespace TabularEditor.UI.ModelOverview
                 if (!currentUsage.IsComplete)
                 {
                     var allWarningLines = string.Join(Environment.NewLine, currentUsage.Warnings.Select(w => "• " + w));
-                    var warnMsg = $"Incomplete analysis ({currentUsage.Warnings.Count:N0} warning{(currentUsage.Warnings.Count == 1 ? "" : "s")}) — objects marked Unused may still be used in skipped workspaces/reports:" +
+                    var header = $"Incomplete analysis ({currentUsage.Warnings.Count:N0} warning{(currentUsage.Warnings.Count == 1 ? "" : "s")})";
+                    var fullTooltip = header + " — objects marked Unused may still be used in skipped workspaces/reports:" +
                         Environment.NewLine + allWarningLines;
-                    lblUsageWarning.Text = warnMsg;
+                    var singleLine = header + ": " + string.Join(" | ", currentUsage.Warnings);
+
+                    lblUsageWarning.Text = singleLine;
                     lblUsageWarning.Visible = true;
-                    ShowBanner($"Incomplete analysis ({currentUsage.Warnings.Count:N0} warning{(currentUsage.Warnings.Count == 1 ? "" : "s")}): " + string.Join(" | ", currentUsage.Warnings));
+                    warningToolTip.SetToolTip(lblUsageWarning, fullTooltip);
+                    ClearBanner();
                 }
                 else
                 {
                     lblUsageWarning.Visible = false;
+                    warningToolTip.SetToolTip(lblUsageWarning, string.Empty);
                     ClearBanner();
                 }
 
@@ -1623,11 +1645,12 @@ namespace TabularEditor.UI.ModelOverview
             LayoutHeaderBar();
         }
 
-        private void ShowBanner(string message)
+        private void ShowBanner(string message, string tooltip = null)
         {
             if (IsDisposed || Disposing) return;
             statusBanner.Text = message;
             statusBanner.Visible = !string.IsNullOrWhiteSpace(message);
+            warningToolTip.SetToolTip(statusBanner, string.IsNullOrWhiteSpace(tooltip) ? (message ?? string.Empty) : tooltip);
         }
 
         private void ClearBanner()
@@ -1635,6 +1658,7 @@ namespace TabularEditor.UI.ModelOverview
             if (IsDisposed || Disposing) return;
             statusBanner.Text = string.Empty;
             statusBanner.Visible = false;
+            warningToolTip.SetToolTip(statusBanner, string.Empty);
         }
 
         private sealed class UsageOverviewVisualPanel : Panel

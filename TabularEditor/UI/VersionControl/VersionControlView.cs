@@ -27,17 +27,36 @@ namespace TabularEditor.UI.VersionControl
         private readonly ModernButton btnRevert = new ModernButton("Revert Selected…", primary: true) { Destructive = true, Enabled = false, IconKind = IconKind.History, HorizontalPadding = 8 };
         private readonly ModernButton btnClearHistory = new ModernButton("Clear History…", primary: false) { Enabled = false, IconKind = IconKind.Clear, HorizontalPadding = 8 };
         private readonly ModernButton btnToggleEnabled = new ModernButton("Disable", primary: false) { HorizontalPadding = 8 };
-        private readonly Label summaryLabel = new Label { AutoSize = true, TextAlign = ContentAlignment.MiddleRight };
+        private readonly Label summaryLabel = new Label
+        {
+            AutoSize = false,
+            AutoEllipsis = true,
+            UseMnemonic = false,
+            Visible = false,
+            TextAlign = ContentAlignment.MiddleRight
+        };
         private readonly Label localNoticeBanner = new Label
         {
             Dock = DockStyle.Top,
             AutoSize = false,
+            AutoEllipsis = true,
+            UseMnemonic = false,
             Height = 26,
             Text = "ℹ  Local history only — changes are saved locally on this machine when you Save in Tabular Editor. Changes made outside Tabular Editor are not tracked.",
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 12, 0)
         };
-        private readonly Label statusBanner = new Label { Dock = DockStyle.Bottom, AutoSize = true, Visible = false, Padding = new Padding(12, 5, 12, 5) };
+        private readonly Label statusBanner = new Label
+        {
+            Dock = DockStyle.Bottom,
+            AutoSize = false,
+            Height = 28,
+            AutoEllipsis = true,
+            UseMnemonic = false,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Visible = false,
+            Padding = new Padding(12, 0, 12, 0)
+        };
 
         private readonly Label emptyStateLabel = new Label
         {
@@ -222,6 +241,7 @@ namespace TabularEditor.UI.VersionControl
                 lblPeriod, cmbPeriod, lblFrom, dtpFrom, lblTo, dtpTo, txtSearch, btnRevert, btnClearHistory, btnToggleEnabled, summaryLabel
             });
             headerBar.Resize += (s, e) => LayoutHeaderBar();
+            VisibleChanged += (s, e) => { if (Visible) LayoutHeaderBar(); };
 
             versionsGrid.ReadOnly = false;
             var colSelect = new DataGridViewCheckBoxColumn
@@ -1061,14 +1081,15 @@ namespace TabularEditor.UI.VersionControl
             btnToggleEnabled.SetBounds(x, y, toggleW, h);
             x = btnToggleEnabled.Right + gap;
 
-            var sumSize = summaryLabel.PreferredSize;
             var remaining = rightLimit - x;
-            summaryLabel.Visible = remaining >= sumSize.Width;
-            if (summaryLabel.Visible)
+            if (remaining >= (int)Math.Round(60 * scale) && !string.IsNullOrWhiteSpace(summaryLabel.Text))
             {
-                summaryLabel.Location = new Point(
-                    Math.Max(x, rightLimit - sumSize.Width),
-                    (headerBar.Height - sumSize.Height) / 2);
+                summaryLabel.SetBounds(x, 0, remaining, headerBar.Height);
+                summaryLabel.Visible = true;
+            }
+            else
+            {
+                summaryLabel.Visible = false;
             }
         }
 

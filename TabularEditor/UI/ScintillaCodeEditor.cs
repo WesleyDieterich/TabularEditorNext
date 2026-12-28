@@ -136,7 +136,7 @@ namespace TabularEditor.UI
 
             // Margins: 0 = line numbers, hide 1 & 2
             Margins[0].Type = MarginType.Number;
-            Margins[0].Width = 36;
+            Margins[0].Width = 28;
             Margins[1].Width = 0;
             Margins[2].Width = 0;
 
@@ -775,10 +775,10 @@ namespace TabularEditor.UI
         private void UpdateLineNumberMarginWidth()
         {
             if (!IsHandleCreated) return;
-            var digits = Math.Max(3, Lines.Count.ToString().Length);
+            var digits = Math.Max(2, Lines.Count.ToString().Length);
             if (digits == lastLineDigitCount) return;
             lastLineDigitCount = digits;
-            Margins[0].Width = TextWidth(Style.LineNumber, new string('9', digits)) + 14;
+            Margins[0].Width = TextWidth(Style.LineNumber, new string('9', digits)) + 8;
         }
 
         private void OnEditorKeyDown(object sender, KeyEventArgs e)

@@ -14,7 +14,7 @@ namespace TabularEditor.UI
         private readonly Func<TabularModelHandler> getHandler;
         private readonly bool previewOnly;
         private readonly List<QueryTab> tabs = new List<QueryTab>();
-        private readonly Panel bar = new Panel { Dock = DockStyle.Top, Height = AppTheme.SubTabBarHeight, Padding = new Padding(4, 2, 4, 0) };
+        private readonly Panel bar = new Panel { Dock = DockStyle.Top, Height = AppTheme.SubTabBarHeight, Padding = new Padding(4, 0, 4, 0) };
         private readonly FlowLayoutPanel strip = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true
@@ -36,7 +36,7 @@ namespace TabularEditor.UI
             if (!previewOnly)
             {
                 addButton = HeaderButton("+", "New query");
-                addButton.Margin = new Padding(2, 2, 0, 0);
+                addButton.Margin = new Padding(2, 0, 0, 0);
                 addButton.FlatAppearance.BorderSize = 0;
                 addButton.Paint += PaintSeparator;
                 addButton.Click += (sender, args) => AddTab();
@@ -487,7 +487,7 @@ namespace TabularEditor.UI
 
         internal static Label CreateDirtyIndicator() => new Label
         {
-            Text = "●", TextAlign = ContentAlignment.MiddleCenter, Size = new Size(14, 24),
+            Text = "●", TextAlign = ContentAlignment.MiddleCenter, Size = new Size(14, 34),
             Margin = Padding.Empty, AccessibleName = "Unsaved changes", Visible = false
         };
 
@@ -534,7 +534,7 @@ namespace TabularEditor.UI
             new NoFocusCueButton
             {
                 Text = text, AccessibleName = description, FlatStyle = FlatStyle.Flat,
-                Size = new Size(26, 26), Margin = Padding.Empty, UseVisualStyleBackColor = false,
+                Size = new Size(28, 34), Margin = Padding.Empty, UseVisualStyleBackColor = false,
                 Cursor = Cursors.Hand
             };
 
@@ -553,7 +553,7 @@ namespace TabularEditor.UI
             new TabTitleButton
             {
                 Text = name, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                FlatStyle = FlatStyle.Flat, MinimumSize = new Size(56, 26), MaximumSize = new Size(220, 26),
+                FlatStyle = FlatStyle.Flat, MinimumSize = new Size(56, 34), MaximumSize = new Size(220, 34),
                 AutoEllipsis = true, Margin = Padding.Empty, UseMnemonic = false, UseVisualStyleBackColor = false,
                 Cursor = Cursors.Hand
             };
